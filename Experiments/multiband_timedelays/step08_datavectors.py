@@ -27,9 +27,12 @@ use_td_measurements = args.use_td_measurements
 
 np.random.seed(config_module.RANDOM_SEED)
 
-td_measurements_file = config_module.td_measurements_file
-if use_td_measurements and td_measurements_file is None:
-    raise ValueError("If --use_td_measurements is set, --td_measurements_file must be provided.")
+try:
+    td_measurements_file = config_module.td_measurements_file
+except Exception as e:
+    print(f"Error occurred while trying to access td_measurements_file: {e}")
+    td_measurements_file = None
+
 
 static_dv_filepath = config_module.static_dv_file 
 likelihood_configs = config_module.likelihood_configs
@@ -46,7 +49,15 @@ else:
     for subsamp in likelihood_configs.keys():
         #print('Processing ', subsamp)
         input_dict = likelihood_configs[subsamp]
-        input_dict['td_measurements_file'] = td_measurements_file
+        if use_td_measurements and td_measurements_file is None:
+            # if its not there as a config_module attribute, check if its in the input_dict
+            try:
+                td_measurements_file = input_dict['td_measurements_file']
+            except KeyError:
+                input_dict['td_measurements_file'] = None
+                raise ValueError("td_measurements_file is required when --use_td_measurements is set.")
+        elif use_td_measurements and td_measurements_file is not None:
+            input_dict['td_measurements_file'] = td_measurements_file
         input_dict['use_td_measurements'] = use_td_measurements
 
         # TODO: replace args with **input_dict (check all params are there)

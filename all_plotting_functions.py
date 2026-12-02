@@ -141,8 +141,8 @@ def plot_collage(
 
 CORNER_KWARGS = dict(
     smooth=0.9,
-    label_kwargs=dict(fontsize=30),
-    title_kwargs=dict(fontsize=30, loc="left"),
+    label_kwargs=dict(fontsize=40),
+    title_kwargs=dict(fontsize=40, loc="left"),
     plot_density=True,
     plot_datapoints=False,
     fill_contours=True,
@@ -219,7 +219,7 @@ def make_contour(
     i = 0
     alpha = 0.3
     for ax in fig.get_axes():
-        ax.tick_params(axis="both", labelsize=15)
+        ax.tick_params(axis="both", labelsize=20)
 
     for dist in list_of_dists:
         means = get_mean(dist)
@@ -287,7 +287,7 @@ def make_contour(
                     continue
                 ax.text(
                     0,
-                    1.25 + (0.15 * len(list_of_dists)) - inch,
+                    1.+ (0.14 * len(list_of_dists)) - inch,
                     titles_curr,
                     color=color_i,
                     weight=5,
@@ -299,7 +299,7 @@ def make_contour(
     # print(np.array(fig.get_axes()).shape)
 
     fig.legend(
-        handles=legend_elements, frameon=False, ncol=1, loc=(0.58, 0.65), fontsize=30
+        handles=legend_elements, frameon=False, ncol=1, loc=(0.51, 0.74), fontsize=28
     )
     # fig.tight_layout()
     if save_fig:

@@ -174,6 +174,12 @@ def gaussianize_scale_and_debias(input_samps,
 #############################
 # Construct likelihood object
 #############################
+def indices_in_order(a, b):
+    """Positions in `a` of each element of `b`, in b's order."""
+    sorter = np.argsort(a)
+    return sorter[np.searchsorted(a, b, sorter=sorter)]
+
+
 
 def create_static_data_vectors(
     posteriors_h5_file,metadata_file,catalog_idxs,
@@ -235,14 +241,18 @@ def create_static_data_vectors(
             h5_catalog_idxs = [x.decode('utf-8') for x in h5_catalog_idxs]
         if isinstance(catalog_idxs[0], bytes):
             catalog_idxs = [x.decode('utf-8') for x in catalog_idxs]
-        # print('h5_catalog_idxs:',h5_catalog_idxs)
+        
         # print('catalog_idxs:',catalog_idxs)
-        my_idxs = np.isin(h5_catalog_idxs,catalog_idxs)
-        # print('my_idxs:',my_idxs)
-        # print(h5['fpd_samps'][my_idxs])
+
+        my_idxs = np.isin(h5_catalog_idxs, catalog_idxs)
+        h5_catalog_idxs_arr = np.array(h5_catalog_idxs)[my_idxs]
+        print('my_idxs:',my_idxs)
+
+        
         fpd_samps = h5['fpd_samps'][my_idxs]
         lens_param_samps = h5['lens_param_samps'][my_idxs]
         beta_ani_samps = h5['beta_ani_samps'][my_idxs]
+        # assert (h5_catalog_idxs[my_idxs] == catalog_idxs).all()
         h5_catalog_idxs = h5['catalog_idxs'][my_idxs]
 
         if len(my_idxs) == 0:
@@ -251,7 +261,7 @@ def create_static_data_vectors(
         # pull c_sqrtJ_samps based on kinematic type
         if kinematic_type is not None:
             if kinematic_type == '4MOST':
-                c_sqrtJ_samps = h5['c_sqrtJ_samps'][my_idxs]
+                c_sqrtJ_samps =h5['c_sqrtJ_samps'][my_idxs]
             elif kinematic_type == 'MUSE':
                 c_sqrtJ_samps = h5['MUSE_c_sqrtJ_samps'][my_idxs]
             elif kinematic_type == 'NIRSPEC':
@@ -269,18 +279,29 @@ def create_static_data_vectors(
     # load in from metadata file
     all_metadata_df = pd.read_csv(metadata_file)
     # set up indexing
+    # ensure that metadata_idx is selected in the same order 
     metadata_catalog_idxs = all_metadata_df.loc[:,'catalog_idx']
-    metadata_idx = np.isin(metadata_catalog_idxs,catalog_idxs)
+    # metadata_idx = np.isin(metadata_catalog_idxs,catalog_idxs)
+    metadata_idx = np.isin(metadata_catalog_idxs.values, h5_catalog_idxs_arr)
     metadata_df = all_metadata_df.loc[metadata_idx]
+    metadata_df = (all_metadata_df.set_index('catalog_idx').loc[h5_catalog_idxs_arr].reset_index())
 
-    
-    
-    if use_td_measurements:
+# guard against silent reordering
+    assert (metadata_df['catalog_idx'].to_numpy() == np.asarray(h5_catalog_idxs_arr)).all()
+    # print('metadata_catalog_idxs:',metadata_df.loc[:,'catalog_idx'])
+    print("metadata_df['catalog_idx'].to_numpy():", metadata_df['catalog_idx'].to_numpy())
+    print('h5_catalog_idxs:', np.asarray(h5_catalog_idxs_arr))
+
+
+    if use_td_measurements and td_measurements_file != 'emulate':
         print('Using provided time-delay measurements from file:', td_measurements_file)
         td_measurement_df = pd.read_csv(td_measurements_file)
         td_measurement_df_idxs = td_measurement_df.loc[:,'catalog_idx']
-        td_measurement_df_idx = np.isin(td_measurement_df_idxs,catalog_idxs)
+        # order td measurements like the h5 samples (NOT like catalog_idxs)
+        td_measurement_df_idx = np.isin(td_measurement_df_idxs.values, h5_catalog_idxs_arr)
         td_measurement_df_sub = td_measurement_df.loc[td_measurement_df_idx]
+        td_measurement_df_sub = (td_measurement_df.set_index('catalog_idx').loc[h5_catalog_idxs_arr].reset_index())
+        assert (td_measurement_df_sub['catalog_idx'].to_numpy() == h5_catalog_idxs_arr).all()
         td_meas, td_meas_prec, td_meas_cov = retrieve_measured_td(td_measurement_df_sub, num_td)
     else:
     # emulate time-delay measurement
@@ -345,7 +366,7 @@ def create_static_data_vectors(
     data_vector_dict ={}
 
     # catalog idxs
-    data_vector_dict['catalog_idxs'] = np.asarray(catalog_idxs)
+    data_vector_dict['catalog_idxs'] = np.asarray(h5_catalog_idxs_arr)
 
     # redshifts
     data_vector_dict['z_lens'] = metadata_df.loc[:,'main_deflector_parameters_z_lens'].to_numpy()
@@ -371,7 +392,7 @@ def create_static_data_vectors(
     data_vector_dict['td_likelihood_prec'] = np.repeat(td_meas_prec[:, np.newaxis, :, :],
         num_fpd_samps, axis=1)
 
-    if use_td_measurements:
+    if use_td_measurements and td_measurements_file != 'emulate':
         data_vector_dict['td_likelihood_cov'] = np.repeat(td_meas_cov[:, np.newaxis, :, :],
         num_fpd_samps, axis=1)
 
@@ -563,6 +584,7 @@ def create_analytical_data_vectors(
         # set-up indexing
         h5_catalog_idxs = h5['catalog_idxs'][:]
         my_idxs = np.isin(h5_catalog_idxs,catalog_idxs)
+        print('h5_catalog_idxs:',h5_catalog_idxs)
 
         fpd_samps = h5['fpd_samps'][my_idxs]
         lens_param_samps = h5['lens_param_samps'][my_idxs]
@@ -591,6 +613,7 @@ def create_analytical_data_vectors(
     all_metadata_df = pd.read_csv(metadata_file)
     # set up indexing
     metadata_catalog_idxs = all_metadata_df.loc[:,'catalog_idx']
+    print('metadata_catalog_idxs:',metadata_catalog_idxs)
     metadata_idx = np.isin(metadata_catalog_idxs,catalog_idxs)
     metadata_df = all_metadata_df.loc[metadata_idx]
 
